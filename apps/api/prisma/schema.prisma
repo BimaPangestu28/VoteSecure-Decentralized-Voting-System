@@ -1,0 +1,217 @@
+// VoteSecure Database Schema
+// Using PostgreSQL with Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// User & Authentication
+// ==========================================
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  phoneNumber         String?   @unique
+  passwordHash        String
+
+  // Identity verification
+  identityVerified    Boolean   @default(false)
+  identityVerifiedAt  DateTime?
+  governmentIdHash    String?   // Hashed government ID (for deduplication)
+  biometricHash       String?   // Hashed biometric template
+
+  // Wallet
+  walletAddress       String?
+
+  // MFA
+  mfaEnabled          Boolean   @default(false)
+  mfaSecret           String?
+
+  // Relations
+  webAuthnCredentials WebAuthnCredential[]
+  voterRegistrations  VoterRegistration[]
+  roles               UserRole[]
+  auditLogs           AuditLog[]
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([email])
+  @@index([walletAddress])
+}
+
+model WebAuthnCredential {
+  id           String   @id @default(cuid())
+  credentialId String   @unique
+  publicKey    Bytes
+  counter      Int
+  transports   String[]
+
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Role {
+  id    String     @id @default(cuid())
+  name  String     @unique // "ADMIN", "ELECTION_CREATOR", "AUDITOR"
+  users UserRole[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+// ==========================================
+// Elections
+// ==========================================
+
+model Election {
+  id                   String          @id @default(cuid())
+  title                String
+  description          String?
+
+  // Blockchain reference
+  contractAddress      String?         @unique
+  transactionHash      String?
+  chainId              Int             @default(80002) // Polygon Amoy
+
+  // Timing
+  registrationDeadline DateTime
+  startTime            DateTime
+  endTime              DateTime
+
+  // Status
+  status               ElectionStatus  @default(DRAFT)
+  merkleRoot           String?
+
+  // Relations
+  candidates           Candidate[]
+  voterRegistrations   VoterRegistration[]
+
+  // Audit
+  createdBy            String
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([status])
+  @@index([startTime])
+  @@index([contractAddress])
+}
+
+enum ElectionStatus {
+  DRAFT
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  VOTING_ACTIVE
+  VOTING_ENDED
+  RESULTS_REVEALED
+  ARCHIVED
+}
+
+model Candidate {
+  id          String   @id @default(cuid())
+  onChainId   Int?     // ID in the smart contract
+  name        String
+  description String?
+  imageUrl    String?
+  position    Int      // Display order
+
+  electionId  String
+  election    Election @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@unique([electionId, position])
+  @@index([electionId])
+}
+
+// ==========================================
+// Voter Registration
+// ==========================================
+
+model VoterRegistration {
+  id                 String             @id @default(cuid())
+
+  userId             String
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  electionId         String
+  election           Election           @relation(fields: [electionId], references: [id], onDelete: Cascade)
+
+  // Identity commitment (never stored with actual identity)
+  identityCommitment String             @unique
+
+  // Registration status
+  status             RegistrationStatus @default(PENDING)
+
+  // Merkle tree position (set after tree is built)
+  merkleIndex        Int?
+
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@unique([userId, electionId])
+  @@index([electionId])
+  @@index([status])
+}
+
+enum RegistrationStatus {
+  PENDING
+  VERIFIED
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+// ==========================================
+// Audit & Logging
+// ==========================================
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String   // e.g., "USER_LOGIN", "VOTE_CAST", "ELECTION_CREATED"
+  entityType String   // e.g., "User", "Election", "Vote"
+  entityId   String
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ==========================================
+// Refresh Tokens
+// ==========================================
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}

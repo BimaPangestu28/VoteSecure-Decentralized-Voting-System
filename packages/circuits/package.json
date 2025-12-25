@@ -1,0 +1,27 @@
+{
+  "name": "@votesecure/circuits",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ZK-SNARK circuits for VoteSecure voter eligibility proofs",
+  "scripts": {
+    "compile": "./scripts/compile.sh voterEligibility",
+    "setup": "./scripts/setup.sh voterEligibility",
+    "generate-verifier": "./scripts/generate-verifier.sh voterEligibility",
+    "test": "mocha --require ts-node/register test/**/*.test.ts",
+    "clean": "rm -rf build",
+    "download-ptau": "./scripts/download-ptau.sh"
+  },
+  "dependencies": {
+    "@iden3/js-crypto": "^1.0.3",
+    "circomlib": "^2.0.5",
+    "ffjavascript": "^0.3.0",
+    "snarkjs": "^0.7.4"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^20.10.0",
+    "mocha": "^10.2.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.3.0"
+  }
+}
